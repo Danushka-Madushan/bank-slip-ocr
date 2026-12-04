@@ -22,6 +22,7 @@ from __future__ import annotations
 from PIL import ExifTags, Image, ImageChops, ImageOps
 from paddleocr import PaddleOCR
 from fastapi.concurrency import run_in_threadpool
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from dateutil import parser as date_parser
 import numpy as np
@@ -1261,6 +1262,19 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="eMerchantLK Receipt Verification Engine",
               version="2.1.0", lifespan=lifespan)
+
+cors_origins = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", "*").split(",")
+    if origin.strip()
+] or ["*"]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=cors_origins,
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 @app.get("/health")
