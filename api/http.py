@@ -52,3 +52,30 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any, Optional
+from __future__ import annotations
+
+import hashlib
+import io
+import logging
+import os
+import re
+import sqlite3
+import threading
+import time
+import uuid
+from collections.abc import Iterable, Mapping
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal, InvalidOperation
+from typing import Any, Optional, cast
+
+import cv2
+import imagehash
+import numpy as np
+from dateutil.parser import parse as parse_dt
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
+from fastapi.middleware.cors import CORSMiddleware
+from paddleocr import PaddleOCR
+from PIL import ExifTags, Image, ImageChops, ImageOps
