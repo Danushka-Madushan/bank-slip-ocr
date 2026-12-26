@@ -79,3 +79,32 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from paddleocr import PaddleOCR
 from PIL import ExifTags, Image, ImageChops, ImageOps
+
+os.environ.setdefault("PADDLE_PDX_ENABLE_MKLDNN_BYDEFAULT", "0")
+os.environ.setdefault("FLAGS_use_mkldnn", "0")
+os.environ.setdefault("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "True")
+
+log = logging.getLogger("receipt-engine")
+LK_TZ = timezone(timedelta(hours=5, minutes=30))  # Sri Lanka has no DST
+ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}
+
+
+@dataclass(frozen=True)
+class Config:
+    max_upload_bytes: int = int(os.getenv("MAX_UPLOAD_BYTES", 10 * 1024 * 1024))
+    max_pixels: int = int(os.getenv("MAX_PIXELS", 25_000_000))
+    ocr_max_side: int = 1800          # larger images are downscaled for OCR
+    ocr_min_side: int = 900           # smaller images are upscaled 2x for OCR
+    ocr_low_conf: float = 0.70
+    ela_quality: int = 90
+    phash_max_distance: int = 4       # Hamming distance (of 64 bits) for "near duplicate"
+    phash_scan_limit: int = int(os.getenv("PHASH_SCAN_LIMIT", 5000))
+    min_bank_score: int = 3
+    max_receipt_age_days: int = int(os.getenv("MAX_RECEIPT_AGE_DAYS", 30))
+    low_trust_threshold: int = int(os.getenv("LOW_TRUST_THRESHOLD", 60))
+    fraud_trust_penalty: int = 35
+    approved_trust_bonus: int = 2
+    db_path: str = os.getenv("RECEIPT_DB_PATH", "receipts.db")
+
+
+CFG = Config()
