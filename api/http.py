@@ -108,3 +108,25 @@ class Config:
 
 
 CFG = Config()
+
+@dataclass
+class Signal:
+    code: str
+    weight: float   # 0 = informational; otherwise rough risk probability
+    detail: str
+
+
+def combine_risk(signals: list[Signal]) -> float:
+    """Noisy-OR: independent signals compound while staying within 0-100."""
+    p_ok = 1.0
+    for s in signals:
+        p_ok *= 1.0 - min(max(s.weight, 0.0), 0.99)
+    return round((1.0 - p_ok) * 100, 1)
+
+
+def risk_level(score: float) -> tuple[str, str]:
+    if score < 20:
+        return "low", "accept"
+    if score < 50:
+        return "medium", "manual_review"
+    return "high", "escalate"
