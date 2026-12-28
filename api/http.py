@@ -252,3 +252,32 @@ def _bbox(points) -> tuple[int, int, int, int]:
     x1, y1 = np.floor(pts.min(axis=0)).astype(int)
     x2, y2 = np.ceil(pts.max(axis=0)).astype(int)
     return int(x1), int(y1), int(x2), int(y2)
+
+ @dataclass
+class OcrItem:
+    text: str
+    conf: float
+    bbox: tuple[int, int, int, int]
+
+    @property
+    def width(self) -> int:
+        return max(0, self.bbox[2] - self.bbox[0])
+
+    @property
+    def height(self) -> int:
+        return max(0, self.bbox[3] - self.bbox[1])
+
+    @property
+    def xc(self) -> float:
+        return (self.bbox[0] + self.bbox[2]) / 2.0
+
+    @property
+    def yc(self) -> float:
+        return (self.bbox[1] + self.bbox[3]) / 2.0
+
+
+def _bbox(points) -> tuple[int, int, int, int]:
+    pts = np.asarray(points, dtype=np.float32).reshape(-1, 2)
+    x1, y1 = pts.min(axis=0)
+    x2, y2 = pts.max(axis=0)
+    return int(round(float(x1))), int(round(float(y1))), int(round(float(x2))), int(round(float(y2)))   
