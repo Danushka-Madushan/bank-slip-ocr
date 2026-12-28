@@ -281,3 +281,75 @@ def _bbox(points) -> tuple[int, int, int, int]:
     x1, y1 = pts.min(axis=0)
     x2, y2 = pts.max(axis=0)
     return int(round(float(x1))), int(round(float(y1))), int(round(float(x2))), int(round(float(y2)))   
+@dataclass
+class Signal:
+    code: str
+    weight: float
+    detail: str
+    source: str = "ocr"
+
+    def clamped_weight(self) -> float:
+        return min(max(float(self.weight), 0.0), 0.99)
+
+
+def combine_risk(signals: list[Signal]) -> float:
+    if not signals:
+        return 0.0
+    p_ok = 1.0
+    for s in signals:
+        p_ok *= 1.0 - s.clamped_weight()
+    return round((1.0 - p_ok) * 100, 1)
+
+
+def risk_level(score: float) -> tuple[str, str]:
+    if score < 20.0:
+        return "low", "accept"
+    if score < 50.0:
+        return "medium", "manual_review"
+    return "high", "escalate"
+
+
+def normalize_phone(phone: Optional[str]) -> Optional[str]:
+    if not phone:
+        return None
+    cleaned = re.sub(r"[^\d+]", "", str(phone))
+    digits = re.sub(r"\D", "", cleaned)
+    if not digits:
+        return None
+    if len(digits) == 10 and digits.startswith("0"):
+        return "+94" + digits[1:]
+    if len(digits) == 9:
+        return "+94" + digits
+    if len(digits) == 11 and digits.startswith("94"):
+        return "+" + digits
+    return ("+" + digits) if len(digits) >= 9 else None
+
+
+@dataclass
+class OcrItem:
+    text: str
+    conf: float
+    bbox: tuple[int, int, int, int]
+
+    @property
+    def width(self) -> int:
+        return max(0, self.bbox[2] - self.bbox[0])
+
+    @property
+    def height(self) -> int:
+        return max(0, self.bbox[3] - self.bbox[1])
+
+    @property
+    def xc(self) -> float:
+        return (self.bbox[0] + self.bbox[2]) / 2.0
+
+    @property
+    def yc(self) -> float:
+        return (self.bbox[1] + self.bbox[3]) / 2.0
+
+
+def _bbox(points) -> tuple[int, int, int, int]:
+    pts = np.asarray(points, dtype=np.float32).reshape(-1, 2)
+    x1, y1 = pts.min(axis=0)
+    x2, y2 = pts.max(axis=0)
+    return int(round(float(x1))), int(round(float(y1))), int(round(float(x2))), int(round(float(y2)))    
