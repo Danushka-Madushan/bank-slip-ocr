@@ -130,3 +130,26 @@ def risk_level(score: float) -> tuple[str, str]:
     if score < 50:
         return "medium", "manual_review"
     return "high", "escalate"
+
+    @dataclass
+class Signal:
+    code: str
+    weight: float
+    detail: str
+    source: str = "ocr"
+
+
+def combine_risk(signals: list[Signal]) -> float:
+    p_ok = 1.0
+    for s in signals:
+        w = min(max(float(s.weight), 0.0), 0.99)
+        p_ok *= 1.0 - w
+    return round((1.0 - p_ok) * 100, 1)
+
+
+def risk_level(score: float) -> tuple[str, str]:
+    if score < 20:
+        return "low", "accept"
+    if score < 50:
+        return "medium", "manual_review"
+    return "high", "escalate"
