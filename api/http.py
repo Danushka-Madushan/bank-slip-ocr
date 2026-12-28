@@ -207,4 +207,23 @@ def risk_level(score: float) -> tuple[str, str]:
         return f"+{digits}"
     return f"+{digits}" if len(digits) >= 9 else None
 
-    changing phone
+    @dataclass
+class OcrItem:
+    text: str
+    conf: float
+    bbox: tuple[int, int, int, int]
+
+    @property
+    def height(self) -> int:
+        return self.bbox[3] - self.bbox[1]
+
+    @property
+    def yc(self) -> float:
+        return (self.bbox[1] + self.bbox[3]) / 2
+
+
+def _bbox(points) -> tuple[int, int, int, int]:
+    pts = np.asarray(points, dtype=np.float32).reshape(-1, 2)
+    x1, y1 = pts.min(axis=0)
+    x2, y2 = pts.max(axis=0)
+    return int(x1), int(y1), int(x2), int(y2)
