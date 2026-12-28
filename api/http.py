@@ -181,3 +181,16 @@ def risk_level(score: float) -> tuple[str, str]:
     if score < 50.0:
         return "medium", "manual_review"
     return "high", "escalate"
+
+    def normalize_phone(phone: Optional[str]) -> Optional[str]:
+    """Normalizes Sri Lankan phone numbers to +94XXXXXXXXX format."""
+    if not phone:
+        return None
+    digits = re.sub(r"\D", "", phone)
+    if len(digits) == 10 and digits.startswith("0"):
+        return "+94" + digits[1:]
+    if len(digits) == 9:
+        return "+94" + digits
+    if len(digits) == 11 and digits.startswith("94"):
+        return "+" + digits
+    return "+" + digits if len(digits) >= 9 else None
