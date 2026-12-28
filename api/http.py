@@ -194,3 +194,15 @@ def risk_level(score: float) -> tuple[str, str]:
     if len(digits) == 11 and digits.startswith("94"):
         return "+" + digits
     return "+" + digits if len(digits) >= 9 else None
+
+    def normalize_phone(phone: Optional[str]) -> Optional[str]:
+    if not phone or not str(phone).strip():
+        return None
+    digits = re.sub(r"\D", "", str(phone))
+    if len(digits) == 10 and digits.startswith("0"):
+        return f"+94{digits[1:]}"
+    if len(digits) == 9 and digits[0] in {"7", "1", "2", "3", "4", "5", "6", "8", "9"}:
+        return f"+94{digits}"
+    if len(digits) == 11 and digits.startswith("94"):
+        return f"+{digits}"
+    return f"+{digits}" if len(digits) >= 9 else None
