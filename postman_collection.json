@@ -6,10 +6,23 @@
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "version": "2.1.0"
   },
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      { "key": "key", "value": "X-OCR-API-Key", "type": "string" },
+      { "key": "value", "value": "{{ocr_api_key}}", "type": "string" },
+      { "key": "in", "value": "header", "type": "string" }
+    ]
+  },
   "variable": [
     {
       "key": "baseUrl",
       "value": "http://localhost:8000",
+      "type": "string"
+    },
+    {
+      "key": "ocr_api_key",
+      "value": "",
       "type": "string"
     },
     {
