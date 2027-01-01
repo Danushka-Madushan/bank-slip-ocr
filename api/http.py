@@ -429,3 +429,71 @@ def parse_ocr_result(raw) -> list[OcrItem]:
         if cleaned:
             items.append(OcrItem(cleaned, float(conf), _bbox(line[0])))
     return items
+
+    class OcrEngine:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._engine, self._is_v3 = self._build()
+
+    @staticmethod
+    def _build():
+        threads = min(4, os.cpu_count() or 2)
+        attempts = (
+            (
+                True,
+                dict(
+                    lang="en",
+                    enable_mkldnn=False,
+                    cpu_threads=threads,
+                    use_doc_orientation_classify=False,
+                    use_doc_unwarping=False,
+                    use_textline_orientation=True,
+                    text_det_limit_type="max",
+                    text_det_limit_side_len=CFG.ocr_max_side,
+                ),
+            ),
+            (
+                True,
+                dict(
+                    lang="en",
+                    enable_mkldnn=False,
+                    use_doc_orientation_classify=False,
+                    use_doc_unwarping=False,
+                ),
+            ),
+            (
+                False,
+                dict(
+                    use_angle_cls=True,
+                    lang="en",
+                    show_log=False,
+                    det_limit_type="max",
+                    det_limit_side_len=CFG.ocr_max_side,
+                    cpu_threads=threads,
+                    enable_mkldnn=False,
+                ),
+            ),
+            (False, dict(lang="en")),
+        )
+        last: Optional[Exception] = None
+        for is_v3, kwargs in attempts:
+            try:
+                engine = PaddleOCR(**kwargs)
+                return engine, (is_v3 or hasattr(engine, "predict"))
+            except Exception as exc:  # noqa: BLE001
+                last = exc
+        raise RuntimeError("Could not initialise PaddleOCR") from last
+
+    def read(self, bgr: np.ndarray) -> list[OcrItem]:
+        with self._lock:
+            predict = getattr(self._engine, "predict", None)
+            if callable(predict):
+                result = predict(bgr)
+                raw = list(cast(Iterable[Any], result))
+            else:
+                legacy_ocr = getattr(self._engine, "ocr")
+                try:
+                    raw = legacy_ocr(bgr, cls=True)
+                except TypeError:
+                    raw = legacy_ocr(bgr)
+        return parse_ocr_result(raw)
