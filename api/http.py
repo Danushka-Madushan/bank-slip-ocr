@@ -497,3 +497,42 @@ def parse_ocr_result(raw) -> list[OcrItem]:
                 except TypeError:
                     raw = legacy_ocr(bgr)
         return parse_ocr_result(raw)
+
+        class OcrEngine:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._engine, self._is_v3 = self._build()
+
+    @staticmethod
+    def _build_attempts(threads: int):
+        return (
+            (True, dict(lang="en", enable_mkldnn=False, cpu_threads=threads, use_doc_orientation_classify=False, use_doc_unwarping=False, use_textline_orientation=True, text_det_limit_type="max", text_det_limit_side_len=CFG.ocr_max_side)),
+            (True, dict(lang="en", enable_mkldnn=False, use_doc_orientation_classify=False, use_doc_unwarping=False)),
+            (False, dict(use_angle_cls=True, lang="en", show_log=False, det_limit_type="max", det_limit_side_len=CFG.ocr_max_side, cpu_threads=threads, enable_mkldnn=False)),
+            (False, dict(lang="en")),
+        )
+
+    @classmethod
+    def _build(cls):
+        threads = min(4, os.cpu_count() or 2)
+        last: Optional[Exception] = None
+        for is_v3, kwargs in cls._build_attempts(threads):
+            try:
+                engine = PaddleOCR(**kwargs)
+                return engine, (is_v3 or hasattr(engine, "predict"))
+            except Exception as exc:  # noqa: BLE001
+                last = exc
+        raise RuntimeError("Could not initialise PaddleOCR") from last
+
+    def read(self, bgr: np.ndarray) -> list[OcrItem]:
+        with self._lock:
+            predict = getattr(self._engine, "predict", None)
+            if callable(predict):
+                raw = list(cast(Iterable[Any], predict(bgr)))
+            else:
+                legacy_ocr = getattr(self._engine, "ocr")
+                try:
+                    raw = legacy_ocr(bgr, cls=True)
+                except TypeError:
+                    raw = legacy_ocr(bgr)
+        return parse_ocr_result(raw)
