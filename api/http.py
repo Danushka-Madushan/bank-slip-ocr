@@ -408,3 +408,24 @@ def parse_ocr_result(raw) -> list[OcrItem]:
             (text, conf) = line[1]
             items.append(OcrItem(str(text).strip(), float(conf), _bbox(line[0])))
     return [i for i in items if i.text] 
+
+    def parse_ocr_result(raw) -> list[OcrItem]:
+    page = _unwrap_ocr_page(raw)
+    if page is None:
+        return []
+    items: list[OcrItem] = []
+    if isinstance(page, Mapping):
+        texts = page.get("rec_texts", [])
+        scores = page.get("rec_scores", [])
+        polys = page.get("rec_polys", page.get("dt_polys", []))
+        for text, score, poly in zip(texts, scores, polys):
+            cleaned = str(text).strip()
+            if cleaned:
+                items.append(OcrItem(cleaned, float(score), _bbox(poly)))
+        return items
+    for line in page:
+        text, conf = line[1]
+        cleaned = str(text).strip()
+        if cleaned:
+            items.append(OcrItem(cleaned, float(conf), _bbox(line[0])))
+    return items
