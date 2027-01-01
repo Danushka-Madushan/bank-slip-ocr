@@ -38,8 +38,8 @@ RUN pip3 install -r requirements.txt
 RUN python -c "from paddleocr import PaddleOCR; \
     PaddleOCR(lang='en', enable_mkldnn=False, use_doc_orientation_classify=False, use_doc_unwarping=False, use_textline_orientation=True)"
 
-# Copy application source code last for fast rebuilds when editing main.py
-COPY main.py .
+# Copy application source code last for fast rebuilds when editing the API modules
+COPY main.py internal_auth.py .
 
 EXPOSE 8000
 
