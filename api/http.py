@@ -611,3 +611,52 @@ class Document:
 
     def items_in(self, start: int, end: int) -> list[OcrItem]:
         return [self.items[i] for s, e, i in self.spans if s < end and e > start]
+@dataclass
+class Document:
+    items: list[OcrItem]
+    text: str
+    spans: list[tuple[int, int, int]]
+
+    @classmethod
+    def build(cls, items: list[OcrItem]) -> "Document":
+        if not items:
+            return cls([], "", [])
+        med_h = max(float(np.median([max(i.height, 1) for i in items])), 1.0)
+        rows: list[list[OcrItem]] = []
+        row_y = 0.0
+        for it in sorted(items, key=lambda i: i.yc):
+            if rows and abs(it.yc - row_y) <= 0.6 * med_h:
+                rows[-1].append(it)
+                row_y = float(np.mean([i.yc for i in rows[-1]]))
+            else:
+                rows.append([it])
+                row_y = it.yc
+
+        parts: list[str] = []
+        spans: list[tuple[int, int, int]] = []
+        ordered: list[OcrItem] = []
+        pos = 0
+        for row in rows:
+            for it in sorted(row, key=lambda i: i.bbox[0]):
+                spans.append((pos, pos + len(it.text), len(ordered)))
+                ordered.append(it)
+                parts.append(it.text)
+                pos += len(it.text)
+                parts.append(" ")
+                pos += 1
+            parts[-1] = "\n"
+        return cls(ordered, "".join(parts), spans)
+
+    def items_in(self, start: int, end: int) -> list[OcrItem]:
+        return [self.items[i] for s, e, i in self.spans if s < end and e > start]
+
+    def line_context(self, start: int, end: int) -> str:
+        ls = self.text.rfind("\n", 0, start) + 1
+        le = self.text.find("\n", end)
+        le = len(self.text) if le == -1 else le
+        own = f"{self.text[ls:start]} {self.text[end:le]}"
+        letters = re.sub(r"[^A-Za-z]", "", re.sub(r"\b(?:LKR|RS)\b\.?", "", own, flags=re.I))
+        if len(letters) < 3 and ls > 0:
+            ps = self.text.rfind("\n", 0, ls - 1) + 1
+            own = f"{self.text[ps:ls - 1]} {own}"
+        return own.upper()        
