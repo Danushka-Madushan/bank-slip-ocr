@@ -428,6 +428,7 @@ Navigate to your Service $\rightarrow$ **Variables** in Railway and configure:
 | Variable | Recommended Value | Purpose |
 | :--- | :--- | :--- |
 | `RECEIPT_DB_PATH` | `/app/data/receipts.db` | Points SQLite to the mounted persistent volume. |
+| `CORS_ORIGINS` | `https://payments.emerchantlk.app,https://portal.emerchantlk.app,https://emerchantlk.app` | Allowed browser origins for OCR requests. Keep this aligned with the deployed web domains. |
 | `RAILWAY_RUN_UID` | `0` | Ensures the container has write permissions to the volume. |
 | `OMP_NUM_THREADS` | `1` | Prevents OpenBLAS thread thrashing on cloud vCPUs. |
 | `MALLOC_ARENA_MAX` | `2` | Prevents memory fragmentation in glibc. |
@@ -452,6 +453,7 @@ All environment variables are optional and provide sensible defaults:
 | `LOW_TRUST_THRESHOLD` | Integer | `60` | Score threshold below which buyer warning banners fire. |
 | `PHASH_SCAN_LIMIT` | Integer | `5000` | Max recent receipts scanned during perceptual hash matching. |
 | `RECEIPT_DB_PATH` | String | `receipts.db` | Filepath for the SQLite database. |
+| `CORS_ORIGINS` | Comma-separated URLs | `https://payments.emerchantlk.app,https://portal.emerchantlk.app,https://emerchantlk.app` plus local dev origins | Browser origins permitted to call the OCR API. |
 
 ---
 
