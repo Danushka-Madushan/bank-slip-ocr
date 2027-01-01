@@ -1265,7 +1265,11 @@ app = FastAPI(title="eMerchantLK Receipt Verification Engine",
 
 cors_origins = [
     origin.strip()
-    for origin in os.getenv("CORS_ORIGINS", "*").split(",")
+    for origin in os.getenv(
+        "CORS_ORIGINS",
+        "https://payments.emerchantlk.app,https://portal.emerchantlk.app,https://emerchantlk.app,"
+        "http://localhost:5173,http://localhost:5174,http://localhost:5175",
+    ).split(",")
     if origin.strip()
 ] or ["*"]
 app.add_middleware(
