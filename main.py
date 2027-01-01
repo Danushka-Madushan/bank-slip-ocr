@@ -14,7 +14,8 @@ Install (Python 3.9+):
 Run (the OCR model is loaded once per worker process):
     uvicorn main:app --workers 1
 
-Environment variables (all optional):
+Private endpoints require OCR_INTERNAL_API_KEY; only /health is public.
+Optional tuning variables:
     MAX_UPLOAD_BYTES, MAX_PIXELS, MAX_RECEIPT_AGE_DAYS, RECEIPT_DB_PATH,
     LOW_TRUST_THRESHOLD, PHASH_SCAN_LIMIT
 """
@@ -43,6 +44,7 @@ from typing import Any, cast
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from internal_auth import is_valid_internal_api_key
 from decimal import Decimal, InvalidOperation
 from typing import Any, Optional
 
@@ -77,9 +79,19 @@ class Config:
     fraud_trust_penalty: int = 35
     approved_trust_bonus: int = 2
     db_path: str = os.getenv("RECEIPT_DB_PATH", "receipts.db")
+    internal_api_key: str = os.getenv("OCR_INTERNAL_API_KEY", "").strip()
 
 
 CFG = Config()
+
+
+def require_internal_api_key(request: Request) -> None:
+    """Fail closed when a private OCR endpoint is called without the Worker credential."""
+    if not CFG.internal_api_key:
+        raise HTTPException(503, "OCR internal API authentication is not configured.")
+    supplied = request.headers.get("X-OCR-API-Key")
+    if not is_valid_internal_api_key(supplied, CFG.internal_api_key):
+        raise HTTPException(401, "Unauthorized.")
 
 
 # --------------------------------------------------------------------------- #
@@ -928,6 +940,40 @@ class ReceiptStore:
             if not row:
                 return None
             phone = normalize_phone(buyer_phone or row["buyer_phone"])
+            previous_verdict = str(row["verdict"] or "pending")
+
+            # The Worker retries durable outbox deliveries. Replaying the same
+            # verdict must never apply a second trust penalty/bonus.
+            if previous_verdict in ("approved", "rejected_fraud"):
+                if previous_verdict != verdict:
+                    raise HTTPException(409, "Receipt already has a different merchant verdict.")
+                if phone and not row["buyer_phone"]:
+                    self._db.execute(
+                        "UPDATE receipts SET buyer_phone = ? WHERE id = ?",
+                        (phone, receipt_id),
+                    )
+                trust_info = None
+                if phone:
+                    buyer = self._db.execute(
+                        "SELECT * FROM buyers WHERE phone = ?", (phone,)).fetchone()
+                    if buyer:
+                        trust_info = {
+                            "phone": phone,
+                            "trust_score": int(buyer["trust_score"]),
+                            "flagged_count": int(buyer["flagged_count"]),
+                            "verified_count": int(buyer["verified_count"]),
+                        }
+                self._db.commit()
+                return {
+                    "receipt_id": receipt_id,
+                    "verdict": verdict,
+                    "buyer_trust": trust_info,
+                    "already_applied": True,
+                }
+
+            if previous_verdict != "pending":
+                raise HTTPException(409, "Receipt is not awaiting a merchant verdict.")
+
             self._db.execute(
                 "UPDATE receipts SET verdict = ?, buyer_phone = COALESCE(?, buyer_phone) WHERE id = ?",
                 (verdict, phone, receipt_id),
@@ -964,7 +1010,12 @@ class ReceiptStore:
                     "verified_count": verified,
                 }
             self._db.commit()
-        return {"receipt_id": receipt_id, "verdict": verdict, "buyer_trust": trust_info}
+        return {
+            "receipt_id": receipt_id,
+            "verdict": verdict,
+            "buyer_trust": trust_info,
+            "already_applied": False,
+        }
 
     def close(self) -> None:
         self._db.close()
@@ -1289,6 +1340,7 @@ async def health() -> dict:
 @app.get("/buyers/{phone}/trust")
 async def check_buyer_trust(request: Request, phone: str) -> dict:
     """Implements UC-03 (Check Buyer Global Trust Score) & UC-04 (Low Trust Fraud Warning Banner)."""
+    require_internal_api_key(request)
     return await run_in_threadpool(request.app.state.store.get_buyer_trust, phone)
 
 
@@ -1300,6 +1352,7 @@ async def record_merchant_verdict(
     buyer_phone: Optional[str] = Form(None, max_length=32),
 ) -> dict:
     """Implements UC-22/UC-24 (Merchant 1-Tap Approve or Reject & Reduce Buyer Global Trust Score)."""
+    require_internal_api_key(request)
     res = await run_in_threadpool(
         request.app.state.store.record_verdict,
         receipt_id,
@@ -1331,6 +1384,7 @@ async def verify_receipt(
     register          False = dry run (does not write to SQLite).
     include_raw_text  Return full OCR lines (off by default to protect PII).
     """
+    require_internal_api_key(request)
     contents = await file.read(CFG.max_upload_bytes + 1)
     if not contents:
         raise HTTPException(400, "Empty file.")
