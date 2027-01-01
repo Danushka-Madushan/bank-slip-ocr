@@ -352,4 +352,350 @@ def _bbox(points) -> tuple[int, int, int, int]:
     pts = np.asarray(points, dtype=np.float32).reshape(-1, 2)
     x1, y1 = pts.min(axis=0)
     x2, y2 = pts.max(axis=0)
-    return int(round(float(x1))), int(round(float(y1))), int(round(float(x2))), int(round(float(y2)))    
+    return int(round(float(x1))), int(round(float(y1))), int(round(float(x2))), int(round(float(y2)))
+
+    def parse_ocr_result(raw) -> list[OcrItem]:
+    items: list[OcrItem] = []
+    if not raw:
+        return items
+    page = raw[0] if isinstance(raw, (list, tuple)) else next(iter(raw), None)
+    if page is None:
+        return items
+
+    if hasattr(page, "res") and isinstance(page.res, Mapping):
+        page = page.res
+    elif isinstance(page, Mapping) and isinstance(page.get("res"), Mapping):
+        page = page["res"]
+
+    if isinstance(page, Mapping):
+        texts = page.get("rec_texts", [])
+        scores = page.get("rec_scores", [])
+        polys = page.get("rec_polys", page.get("dt_polys", []))
+        for text, score, poly in zip(texts, scores, polys):
+            items.append(OcrItem(str(text).strip(), float(score), _bbox(poly)))
+    else:
+        for line in page:
+            (text, conf) = line[1]
+            items.append(OcrItem(str(text).strip(), float(conf), _bbox(line[0])))
+    return [i for i in items if i.text]   
+
+    def _unwrap_ocr_page(raw):
+    if not raw:
+        return None
+    page = raw[0] if isinstance(raw, (list, tuple)) else next(iter(raw), None)
+    if page is None:
+        return None
+    if hasattr(page, "res") and isinstance(page.res, Mapping):
+        return page.res
+    if isinstance(page, Mapping) and isinstance(page.get("res"), Mapping):
+        return page["res"]
+    return page
+
+
+def parse_ocr_result(raw) -> list[OcrItem]:
+    page = _unwrap_ocr_page(raw)
+    if page is None:
+        return []
+    items: list[OcrItem] = []
+    if isinstance(page, Mapping):
+        texts = page.get("rec_texts", [])
+        scores = page.get("rec_scores", [])
+        polys = page.get("rec_polys", page.get("dt_polys", []))
+        for text, score, poly in zip(texts, scores, polys):
+            items.append(OcrItem(str(text).strip(), float(score), _bbox(poly)))
+    else:
+        for line in page:
+            (text, conf) = line[1]
+            items.append(OcrItem(str(text).strip(), float(conf), _bbox(line[0])))
+    return [i for i in items if i.text] 
+
+    def parse_ocr_result(raw) -> list[OcrItem]:
+    page = _unwrap_ocr_page(raw)
+    if page is None:
+        return []
+    items: list[OcrItem] = []
+    if isinstance(page, Mapping):
+        texts = page.get("rec_texts", [])
+        scores = page.get("rec_scores", [])
+        polys = page.get("rec_polys", page.get("dt_polys", []))
+        for text, score, poly in zip(texts, scores, polys):
+            cleaned = str(text).strip()
+            if cleaned:
+                items.append(OcrItem(cleaned, float(score), _bbox(poly)))
+        return items
+    for line in page:
+        text, conf = line[1]
+        cleaned = str(text).strip()
+        if cleaned:
+            items.append(OcrItem(cleaned, float(conf), _bbox(line[0])))
+    return items
+
+    class OcrEngine:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._engine, self._is_v3 = self._build()
+
+    @staticmethod
+    def _build():
+        threads = min(4, os.cpu_count() or 2)
+        attempts = (
+            (
+                True,
+                dict(
+                    lang="en",
+                    enable_mkldnn=False,
+                    cpu_threads=threads,
+                    use_doc_orientation_classify=False,
+                    use_doc_unwarping=False,
+                    use_textline_orientation=True,
+                    text_det_limit_type="max",
+                    text_det_limit_side_len=CFG.ocr_max_side,
+                ),
+            ),
+            (
+                True,
+                dict(
+                    lang="en",
+                    enable_mkldnn=False,
+                    use_doc_orientation_classify=False,
+                    use_doc_unwarping=False,
+                ),
+            ),
+            (
+                False,
+                dict(
+                    use_angle_cls=True,
+                    lang="en",
+                    show_log=False,
+                    det_limit_type="max",
+                    det_limit_side_len=CFG.ocr_max_side,
+                    cpu_threads=threads,
+                    enable_mkldnn=False,
+                ),
+            ),
+            (False, dict(lang="en")),
+        )
+        last: Optional[Exception] = None
+        for is_v3, kwargs in attempts:
+            try:
+                engine = PaddleOCR(**kwargs)
+                return engine, (is_v3 or hasattr(engine, "predict"))
+            except Exception as exc:  # noqa: BLE001
+                last = exc
+        raise RuntimeError("Could not initialise PaddleOCR") from last
+
+    def read(self, bgr: np.ndarray) -> list[OcrItem]:
+        with self._lock:
+            predict = getattr(self._engine, "predict", None)
+            if callable(predict):
+                result = predict(bgr)
+                raw = list(cast(Iterable[Any], result))
+            else:
+                legacy_ocr = getattr(self._engine, "ocr")
+                try:
+                    raw = legacy_ocr(bgr, cls=True)
+                except TypeError:
+                    raw = legacy_ocr(bgr)
+        return parse_ocr_result(raw)
+
+        class OcrEngine:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._engine, self._is_v3 = self._build()
+
+    @staticmethod
+    def _build_attempts(threads: int):
+        return (
+            (True, dict(lang="en", enable_mkldnn=False, cpu_threads=threads, use_doc_orientation_classify=False, use_doc_unwarping=False, use_textline_orientation=True, text_det_limit_type="max", text_det_limit_side_len=CFG.ocr_max_side)),
+            (True, dict(lang="en", enable_mkldnn=False, use_doc_orientation_classify=False, use_doc_unwarping=False)),
+            (False, dict(use_angle_cls=True, lang="en", show_log=False, det_limit_type="max", det_limit_side_len=CFG.ocr_max_side, cpu_threads=threads, enable_mkldnn=False)),
+            (False, dict(lang="en")),
+        )
+
+    @classmethod
+    def _build(cls):
+        threads = min(4, os.cpu_count() or 2)
+        last: Optional[Exception] = None
+        for is_v3, kwargs in cls._build_attempts(threads):
+            try:
+                engine = PaddleOCR(**kwargs)
+                return engine, (is_v3 or hasattr(engine, "predict"))
+            except Exception as exc:  # noqa: BLE001
+                last = exc
+        raise RuntimeError("Could not initialise PaddleOCR") from last
+
+    def read(self, bgr: np.ndarray) -> list[OcrItem]:
+        with self._lock:
+            predict = getattr(self._engine, "predict", None)
+            if callable(predict):
+                raw = list(cast(Iterable[Any], predict(bgr)))
+            else:
+                legacy_ocr = getattr(self._engine, "ocr")
+                try:
+                    raw = legacy_ocr(bgr, cls=True)
+                except TypeError:
+                    raw = legacy_ocr(bgr)
+        return parse_ocr_result(raw)
+
+        @dataclass
+class Document:
+    items: list[OcrItem]
+    text: str
+    spans: list[tuple[int, int, int]]
+
+    @classmethod
+    def build(cls, items: list[OcrItem]) -> "Document":
+        if not items:
+            return cls([], "", [])
+        med_h = max(float(np.median([max(i.height, 1) for i in items])), 1.0)
+        rows: list[list[OcrItem]] = []
+        row_y = 0.0
+        for it in sorted(items, key=lambda i: i.yc):
+            if rows and abs(it.yc - row_y) <= 0.6 * med_h:
+                rows[-1].append(it)
+                row_y = float(np.mean([i.yc for i in rows[-1]]))
+            else:
+                rows.append([it])
+                row_y = it.yc
+
+        parts: list[str] = []
+        spans: list[tuple[int, int, int]] = []
+        ordered: list[OcrItem] = []
+        pos = 0
+        for row in rows:
+            for it in sorted(row, key=lambda i: i.bbox[0]):
+                spans.append((pos, pos + len(it.text), len(ordered)))
+                ordered.append(it)
+                parts.append(it.text)
+                pos += len(it.text)
+                parts.append(" ")
+                pos += 1
+            parts[-1] = "\n"
+        return cls(ordered, "".join(parts), spans)
+
+        @dataclass
+class Document:
+    items: list[OcrItem]
+    text: str
+    spans: list[tuple[int, int, int]]
+
+    @classmethod
+    def build(cls, items: list[OcrItem]) -> "Document":
+        if not items:
+            return cls([], "", [])
+        med_h = max(float(np.median([max(i.height, 1) for i in items])), 1.0)
+        rows: list[list[OcrItem]] = []
+        row_y = 0.0
+        for it in sorted(items, key=lambda i: i.yc):
+            if rows and abs(it.yc - row_y) <= 0.6 * med_h:
+                rows[-1].append(it)
+                row_y = float(np.mean([i.yc for i in rows[-1]]))
+            else:
+                rows.append([it])
+                row_y = it.yc
+
+        parts: list[str] = []
+        spans: list[tuple[int, int, int]] = []
+        ordered: list[OcrItem] = []
+        pos = 0
+        for row in rows:
+            for it in sorted(row, key=lambda i: i.bbox[0]):
+                spans.append((pos, pos + len(it.text), len(ordered)))
+                ordered.append(it)
+                parts.append(it.text)
+                pos += len(it.text)
+                parts.append(" ")
+                pos += 1
+            parts[-1] = "\n"
+        return cls(ordered, "".join(parts), spans)
+
+    def items_in(self, start: int, end: int) -> list[OcrItem]:
+        return [self.items[i] for s, e, i in self.spans if s < end and e > start]
+@dataclass
+class Document:
+    items: list[OcrItem]
+    text: str
+    spans: list[tuple[int, int, int]]
+
+    @classmethod
+    def build(cls, items: list[OcrItem]) -> "Document":
+        if not items:
+            return cls([], "", [])
+        med_h = max(float(np.median([max(i.height, 1) for i in items])), 1.0)
+        rows: list[list[OcrItem]] = []
+        row_y = 0.0
+        for it in sorted(items, key=lambda i: i.yc):
+            if rows and abs(it.yc - row_y) <= 0.6 * med_h:
+                rows[-1].append(it)
+                row_y = float(np.mean([i.yc for i in rows[-1]]))
+            else:
+                rows.append([it])
+                row_y = it.yc
+
+        parts: list[str] = []
+        spans: list[tuple[int, int, int]] = []
+        ordered: list[OcrItem] = []
+        pos = 0
+        for row in rows:
+            for it in sorted(row, key=lambda i: i.bbox[0]):
+                spans.append((pos, pos + len(it.text), len(ordered)))
+                ordered.append(it)
+                parts.append(it.text)
+                pos += len(it.text)
+                parts.append(" ")
+                pos += 1
+            parts[-1] = "\n"
+        return cls(ordered, "".join(parts), spans)
+
+    def items_in(self, start: int, end: int) -> list[OcrItem]:
+        return [self.items[i] for s, e, i in self.spans if s < end and e > start]
+
+    def line_context(self, start: int, end: int) -> str:
+        ls = self.text.rfind("\n", 0, start) + 1
+        le = self.text.find("\n", end)
+        le = len(self.text) if le == -1 else le
+        own = f"{self.text[ls:start]} {self.text[end:le]}"
+        letters = re.sub(r"[^A-Za-z]", "", re.sub(r"\b(?:LKR|RS)\b\.?", "", own, flags=re.I))
+        if len(letters) < 3 and ls > 0:
+            ps = self.text.rfind("\n", 0, ls - 1) + 1
+            own = f"{self.text[ps:ls - 1]} {own}"
+        return own.upper() 
+
+@dataclass
+class Field:
+    value: Any
+    raw: str
+    items: list[OcrItem]
+
+    @property
+    def confidence(self) -> float:
+        return round(min((i.conf for i in self.items), default=0.0), 3)
+
+    def public(self) -> dict:
+        v = self.value
+        if isinstance(v, Decimal):
+            v = f"{v:.2f}"
+        elif isinstance(v, datetime):
+            v = v.isoformat(timespec="minutes")
+        return {"value": v, "raw": self.raw, "confidence": self.confidence}
+
+@dataclass
+class Field:
+    value: Any
+    raw: str
+    items: list[OcrItem]
+
+    @property
+    def confidence(self) -> float:
+        if not self.items:
+            return 0.0
+        return round(min(float(i.conf) for i in self.items), 3)
+
+    def public(self) -> dict:
+        v = self.value
+        if isinstance(v, Decimal):
+            v = f"{v:.2f}"
+        elif isinstance(v, datetime):
+            v = v.isoformat(timespec="minutes")
+        return {"value": v, "raw": self.raw, "confidence": self.confidence, "box_count": len(self.items)}
+
