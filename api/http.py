@@ -377,4 +377,34 @@ def _bbox(points) -> tuple[int, int, int, int]:
         for line in page:
             (text, conf) = line[1]
             items.append(OcrItem(str(text).strip(), float(conf), _bbox(line[0])))
-    return [i for i in items if i.text]    
+    return [i for i in items if i.text]   
+
+    def _unwrap_ocr_page(raw):
+    if not raw:
+        return None
+    page = raw[0] if isinstance(raw, (list, tuple)) else next(iter(raw), None)
+    if page is None:
+        return None
+    if hasattr(page, "res") and isinstance(page.res, Mapping):
+        return page.res
+    if isinstance(page, Mapping) and isinstance(page.get("res"), Mapping):
+        return page["res"]
+    return page
+
+
+def parse_ocr_result(raw) -> list[OcrItem]:
+    page = _unwrap_ocr_page(raw)
+    if page is None:
+        return []
+    items: list[OcrItem] = []
+    if isinstance(page, Mapping):
+        texts = page.get("rec_texts", [])
+        scores = page.get("rec_scores", [])
+        polys = page.get("rec_polys", page.get("dt_polys", []))
+        for text, score, poly in zip(texts, scores, polys):
+            items.append(OcrItem(str(text).strip(), float(score), _bbox(poly)))
+    else:
+        for line in page:
+            (text, conf) = line[1]
+            items.append(OcrItem(str(text).strip(), float(conf), _bbox(line[0])))
+    return [i for i in items if i.text] 
