@@ -678,3 +678,24 @@ class Field:
         elif isinstance(v, datetime):
             v = v.isoformat(timespec="minutes")
         return {"value": v, "raw": self.raw, "confidence": self.confidence}
+
+@dataclass
+class Field:
+    value: Any
+    raw: str
+    items: list[OcrItem]
+
+    @property
+    def confidence(self) -> float:
+        if not self.items:
+            return 0.0
+        return round(min(float(i.conf) for i in self.items), 3)
+
+    def public(self) -> dict:
+        v = self.value
+        if isinstance(v, Decimal):
+            v = f"{v:.2f}"
+        elif isinstance(v, datetime):
+            v = v.isoformat(timespec="minutes")
+        return {"value": v, "raw": self.raw, "confidence": self.confidence, "box_count": len(self.items)}
+
