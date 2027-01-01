@@ -181,6 +181,7 @@ flowchart TD
   - **Fraud Verdict:** When a merchant flags a receipt as `rejected_fraud`, the buyer loses **35 points** and increments their `flagged_count`.
   - **Approved Verdict:** Clean approvals reward **+2 points** (capped at 100).
   - **Low Trust Warning Banner:** Triggered whenever a buyer's score drops below `60` or when `flagged_count > 0`.
+  - **Idempotent Verdict Feedback:** Replaying the same final verdict returns the existing buyer trust state without applying another penalty or bonus. A conflicting second verdict is rejected with HTTP `409`; this makes Worker outbox retries safe.
 
 ### 7. Probabilistic Risk Aggregation (Noisy-OR)
 Rather than simple addition, risks are aggregated via **Noisy-OR Independence Combination**:
@@ -201,6 +202,8 @@ This ensures that:
 ---
 
 ## 📡 API Reference
+
+All private OCR endpoints require the `X-OCR-API-Key` header, matching `OCR_INTERNAL_API_KEY`. Only `GET /health` is public. The key is shared server-to-server between the Cloudflare API Worker and Railway OCR service; do not put it in a browser application.
 
 ### `POST /verify-receipt`
 
@@ -428,6 +431,7 @@ Navigate to your Service $\rightarrow$ **Variables** in Railway and configure:
 | Variable | Recommended Value | Purpose |
 | :--- | :--- | :--- |
 | `RECEIPT_DB_PATH` | `/app/data/receipts.db` | Points SQLite to the mounted persistent volume. |
+| `OCR_INTERNAL_API_KEY` | A long random shared secret | Required by private OCR endpoints. Set the exact same value as the Cloudflare Worker secret; never expose it to a browser. |
 | `CORS_ORIGINS` | `https://payments.emerchantlk.app,https://portal.emerchantlk.app,https://emerchantlk.app` | Allowed browser origins for OCR requests. Keep this aligned with the deployed web domains. |
 | `RAILWAY_RUN_UID` | `0` | Ensures the container has write permissions to the volume. |
 | `OMP_NUM_THREADS` | `1` | Prevents OpenBLAS thread thrashing on cloud vCPUs. |
@@ -443,7 +447,7 @@ PaddleOCR and OpenCV run in-memory inference. Allocate at least **1.5 GB to 2.0 
 
 ## ⚙️ Environment Configuration
 
-All environment variables are optional and provide sensible defaults:
+Runtime-tuning variables are optional. `OCR_INTERNAL_API_KEY` is required for private processing, trust and verdict endpoints; `/health` remains public.
 
 | Variable | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
@@ -453,6 +457,7 @@ All environment variables are optional and provide sensible defaults:
 | `LOW_TRUST_THRESHOLD` | Integer | `60` | Score threshold below which buyer warning banners fire. |
 | `PHASH_SCAN_LIMIT` | Integer | `5000` | Max recent receipts scanned during perceptual hash matching. |
 | `RECEIPT_DB_PATH` | String | `receipts.db` | Filepath for the SQLite database. |
+| `OCR_INTERNAL_API_KEY` | Secret string | None (private endpoints fail closed) | Shared credential expected in the `X-OCR-API-Key` header on `POST /verify-receipt`, `GET /buyers/{phone}/trust` and `POST /receipts/{receipt_id}/verdict`. |
 | `CORS_ORIGINS` | Comma-separated URLs | `https://payments.emerchantlk.app,https://portal.emerchantlk.app,https://emerchantlk.app` plus local dev origins | Browser origins permitted to call the OCR API. |
 
 ---
@@ -505,7 +510,8 @@ A pre-configured Postman Collection is included in this repository:
 ### How to use:
 1. Open Postman $\rightarrow$ **Import** $\rightarrow$ select both JSON files.
 2. Select the **eMerchantLK Local Environment** in Postman.
-3. Replace the `baseUrl` with your Railway production URL (`https://your-service.up.railway.app`) when testing live deployments.
+3. Set the collection variable `ocr_api_key` to the same secret configured as `OCR_INTERNAL_API_KEY` on the OCR service and the API Worker.
+4. Replace the `baseUrl` with your Railway production URL (`https://your-service.up.railway.app`) when testing live deployments.
 
 ---
 
