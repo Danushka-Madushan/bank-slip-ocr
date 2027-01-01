@@ -659,4 +659,22 @@ class Document:
         if len(letters) < 3 and ls > 0:
             ps = self.text.rfind("\n", 0, ls - 1) + 1
             own = f"{self.text[ps:ls - 1]} {own}"
-        return own.upper()        
+        return own.upper() 
+
+@dataclass
+class Field:
+    value: Any
+    raw: str
+    items: list[OcrItem]
+
+    @property
+    def confidence(self) -> float:
+        return round(min((i.conf for i in self.items), default=0.0), 3)
+
+    def public(self) -> dict:
+        v = self.value
+        if isinstance(v, Decimal):
+            v = f"{v:.2f}"
+        elif isinstance(v, datetime):
+            v = v.isoformat(timespec="minutes")
+        return {"value": v, "raw": self.raw, "confidence": self.confidence}
