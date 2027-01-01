@@ -352,4 +352,29 @@ def _bbox(points) -> tuple[int, int, int, int]:
     pts = np.asarray(points, dtype=np.float32).reshape(-1, 2)
     x1, y1 = pts.min(axis=0)
     x2, y2 = pts.max(axis=0)
-    return int(round(float(x1))), int(round(float(y1))), int(round(float(x2))), int(round(float(y2)))    
+    return int(round(float(x1))), int(round(float(y1))), int(round(float(x2))), int(round(float(y2)))
+
+    def parse_ocr_result(raw) -> list[OcrItem]:
+    items: list[OcrItem] = []
+    if not raw:
+        return items
+    page = raw[0] if isinstance(raw, (list, tuple)) else next(iter(raw), None)
+    if page is None:
+        return items
+
+    if hasattr(page, "res") and isinstance(page.res, Mapping):
+        page = page.res
+    elif isinstance(page, Mapping) and isinstance(page.get("res"), Mapping):
+        page = page["res"]
+
+    if isinstance(page, Mapping):
+        texts = page.get("rec_texts", [])
+        scores = page.get("rec_scores", [])
+        polys = page.get("rec_polys", page.get("dt_polys", []))
+        for text, score, poly in zip(texts, scores, polys):
+            items.append(OcrItem(str(text).strip(), float(score), _bbox(poly)))
+    else:
+        for line in page:
+            (text, conf) = line[1]
+            items.append(OcrItem(str(text).strip(), float(conf), _bbox(line[0])))
+    return [i for i in items if i.text]    
