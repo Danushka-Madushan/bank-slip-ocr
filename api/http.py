@@ -536,3 +536,39 @@ def parse_ocr_result(raw) -> list[OcrItem]:
                 except TypeError:
                     raw = legacy_ocr(bgr)
         return parse_ocr_result(raw)
+
+        @dataclass
+class Document:
+    items: list[OcrItem]
+    text: str
+    spans: list[tuple[int, int, int]]
+
+    @classmethod
+    def build(cls, items: list[OcrItem]) -> "Document":
+        if not items:
+            return cls([], "", [])
+        med_h = max(float(np.median([max(i.height, 1) for i in items])), 1.0)
+        rows: list[list[OcrItem]] = []
+        row_y = 0.0
+        for it in sorted(items, key=lambda i: i.yc):
+            if rows and abs(it.yc - row_y) <= 0.6 * med_h:
+                rows[-1].append(it)
+                row_y = float(np.mean([i.yc for i in rows[-1]]))
+            else:
+                rows.append([it])
+                row_y = it.yc
+
+        parts: list[str] = []
+        spans: list[tuple[int, int, int]] = []
+        ordered: list[OcrItem] = []
+        pos = 0
+        for row in rows:
+            for it in sorted(row, key=lambda i: i.bbox[0]):
+                spans.append((pos, pos + len(it.text), len(ordered)))
+                ordered.append(it)
+                parts.append(it.text)
+                pos += len(it.text)
+                parts.append(" ")
+                pos += 1
+            parts[-1] = "\n"
+        return cls(ordered, "".join(parts), spans)
