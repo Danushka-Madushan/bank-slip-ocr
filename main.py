@@ -796,13 +796,25 @@ class ReceiptStore:
     def __init__(self, path: str) -> None:
         self._lock = threading.Lock()
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-        self._db = sqlite3.connect(path, check_same_thread=False)
+        # One Uvicorn worker shares this connection; every access is serialized by
+        # self._lock. A bounded busy timeout absorbs brief filesystem contention.
+        self._db = sqlite3.connect(
+            path,
+            timeout=30.0,
+            check_same_thread=False,
+            cached_statements=256,
+        )
         self._db.row_factory = sqlite3.Row
         self._db.create_function(
             "hamming_hex", 2, _hamming_hex, deterministic=True)
         self._db.executescript(
             """
             PRAGMA journal_mode=WAL;
+            PRAGMA synchronous=FULL;
+            PRAGMA busy_timeout=30000;
+            PRAGMA temp_store=MEMORY;
+            PRAGMA cache_size=-4096;
+            PRAGMA wal_autocheckpoint=1000;
             CREATE TABLE IF NOT EXISTS receipts (
                 id TEXT PRIMARY KEY,
                 created_at TEXT NOT NULL,
