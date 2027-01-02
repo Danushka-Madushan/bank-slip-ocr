@@ -163,7 +163,7 @@ flowchart TD
   - Flags pasted or edited text that exhibits abnormal baseline shifts or scaling variances.
 
 ### 5. Duplicate & Resubmission Engine
-- **Storage:** SQLite with Write-Ahead Logging (`PRAGMA journal_mode=WAL`).
+- **Storage:** SQLite with Write-Ahead Logging (`PRAGMA journal_mode=WAL`), `synchronous=FULL` for committed-write durability, a 30-second `busy_timeout`, a bounded 4 MiB page cache, in-memory temp storage and a WAL autocheckpoint threshold of 1,000 pages. `ReceiptStore` uses one shared connection guarded by a process lock; the deployed container is configured for one Uvicorn worker. These settings reduce lock failures and avoid unbounded memory use without weakening SQLite commit durability.
 - **Two-Stage Lookup:**
   1. **B-Tree Query:** Instant lookups on indexed `sha256` and `reference` columns.
   2. **Perceptual Window Scan:** Custom deterministic SQLite function `hamming_hex` computes the bit distance across the latest receipts using `pHash`.
@@ -500,6 +500,16 @@ docker run -p 8000:8000 -v $(pwd)/data:/app/data bank-slip-ocr
 ```
 
 ---
+
+## Automated tests
+
+Run the repository unit tests from the project root:
+
+```bash
+python -m unittest discover -s . -p "test_*.py"
+```
+
+The tests cover private endpoint key validation, idempotent OCR verdict feedback, and SQLite configuration/reopen behavior. The local reopen test confirms that data remains in the same database file after closing and reopening the connection; it does **not** prove the Railway volume is mounted or survives a remote redeploy. Verify that separately in the deployed service.
 
 ## 🧪 Testing with Postman
 
